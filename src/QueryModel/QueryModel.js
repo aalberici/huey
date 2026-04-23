@@ -288,9 +288,9 @@ class QueryAxisItem {
         }
       }
       else
-      if (derivation === 'median'){
+      if (typeof derivationInfo.getReturnDataTypeForArgumentDataType === 'function'){
         dataType = getArrayElementType(dataType);
-        dataType = getMedianReturnDataTypeForArgumentDataType(dataType);
+        dataType = derivationInfo.getReturnDataTypeForArgumentDataType(dataType);
       }
       else
       if (!derivationInfo.preservesColumnType){

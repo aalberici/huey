@@ -153,6 +153,15 @@
 [data-aggregator=mad],
 [data-aggregator=median]{ --item-icon: var( --icon-calculator ); }
 
+[data-derivation='p25'],
+[data-derivation='p75'],
+[data-derivation='p82.5'],
+[data-derivation='p90'],
+[data-aggregator='p25'],
+[data-aggregator='p75'],
+[data-aggregator='p82.5'],
+[data-aggregator='p90']{ --item-icon: var( --icon-calculator ); }
+
 [data-derivation=mode],
 [data-aggregator=mode]{ --item-icon: var( --icon-calculator ); }
 

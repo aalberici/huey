@@ -1,3 +1,19 @@
+function createPercentileFormatter(axisItem){
+  const columnType = QueryAxisItem.getQueryAxisItemDataType(axisItem);
+  const dataTypeInfo = getDataTypeInfo(columnType);
+  if (dataTypeInfo.isNumeric) {
+    const formatter = createNumberFormatter(dataTypeInfo.isInteger !== true);
+    return function(value, field){
+      return formatter.format(value, field);
+    };
+  }
+  else {
+    return function(value, field){
+      return fallbackFormatter(value);
+    };
+  }
+}
+
 class AttributeUi {
 
   #id = undefined;
@@ -102,21 +118,39 @@ class AttributeUi {
       folder: "statistics",
       expressionTemplate: 'MEDIAN( ${columnExpression} )',
       getReturnDataTypeForArgumentDataType: getMedianReturnDataTypeForArgumentDataType,
-      createFormatter: function(axisItem){
-        const columnType = QueryAxisItem.getQueryAxisItemDataType(axisItem);
-        const dataTypeInfo = getDataTypeInfo(columnType);
-        if (dataTypeInfo.isNumeric) {
-          const formatter = createNumberFormatter(dataTypeInfo.isInteger !== true);
-          return function(value, field){
-            return formatter.format(value, field);
-          };
-        }
-        else {
-          return function(value, field){
-            return fallbackFormatter(value);
-          };
-        }
-      }
+      createFormatter: createPercentileFormatter
+    },
+    'p25': {
+      folder: "statistics",
+      forNumeric: true,
+      expressionTemplate: 'QUANTILE_CONT( ${columnExpression}, 0.25 )',
+      listAggregateArgs: '0.25',
+      getReturnDataTypeForArgumentDataType: getMedianReturnDataTypeForArgumentDataType,
+      createFormatter: createPercentileFormatter
+    },
+    'p75': {
+      folder: "statistics",
+      forNumeric: true,
+      expressionTemplate: 'QUANTILE_CONT( ${columnExpression}, 0.75 )',
+      listAggregateArgs: '0.75',
+      getReturnDataTypeForArgumentDataType: getMedianReturnDataTypeForArgumentDataType,
+      createFormatter: createPercentileFormatter
+    },
+    'p82.5': {
+      folder: "statistics",
+      forNumeric: true,
+      expressionTemplate: 'QUANTILE_CONT( ${columnExpression}, 0.825 )',
+      listAggregateArgs: '0.825',
+      getReturnDataTypeForArgumentDataType: getMedianReturnDataTypeForArgumentDataType,
+      createFormatter: createPercentileFormatter
+    },
+    'p90': {
+      folder: "statistics",
+      forNumeric: true,
+      expressionTemplate: 'QUANTILE_CONT( ${columnExpression}, 0.90 )',
+      listAggregateArgs: '0.90',
+      getReturnDataTypeForArgumentDataType: getMedianReturnDataTypeForArgumentDataType,
+      createFormatter: createPercentileFormatter
     },
     'min': {
       folder: "statistics",
@@ -195,7 +229,8 @@ class AttributeUi {
         expressionTemplate = 'list_unique( ${columnExpression} )';
         break;
       default:
-        expressionTemplate = `list_aggregate( \${columnExpression}, '${aggregateFunction}' )`;
+        const extraArgs = aggregatorInfo.listAggregateArgs ? `, ${aggregatorInfo.listAggregateArgs}` : '';
+        expressionTemplate = `list_aggregate( \${columnExpression}, '${aggregateFunction}'${extraArgs} )`;
     }
     derivationInfo.expressionTemplate = expressionTemplate;
     arrayStatisticsDerivations[aggregator] = derivationInfo;
