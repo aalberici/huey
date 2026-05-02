@@ -68,6 +68,67 @@ function initDuckdbVersion(){
   })
 }
 
+// If the page is opened with a `?duckdb=<url>` query parameter, fetch the URL
+// and register it as a DuckDB datasource so the user lands directly on the
+// AttributeUi without going through the upload dialog. Used by tooling that
+// pre-stages a project file (e.g. the dw-repl `dw open` workflow).
+async function initUrlAutoLoad(){
+  const params = getSearchParams();
+  const rawUrl = params.duckdb;
+  if (!rawUrl) {
+    return;
+  }
+  if (!window.hueyDb || !window.hueyDb.duckdb || !window.hueyDb.instance) {
+    console.warn('initUrlAutoLoad: hueyDb is not initialized; skipping ?duckdb= auto-load.');
+    return;
+  }
+  const duckdb = window.hueyDb.duckdb;
+  const instance = window.hueyDb.instance;
+  // DuckDB-WASM's HTTP filesystem needs an absolute URL for the ATTACH call
+  // (the browser resolves relative URLs for XHR HEAD/GET, but the WASM-internal
+  // call doesn't have document-base context).
+  const url = new URL(rawUrl, window.location.href).toString();
+
+  let datasource;
+  try {
+    datasource = await DuckDbDataSource.createFromUrl(duckdb, instance, url);
+    await datasource.registerFile();
+    const tryResult = await datasource.tryAccess(100);
+    if (!tryResult.success) {
+      const reason = tryResult.lastAttempt && tryResult.lastAttempt.message
+        ? tryResult.lastAttempt.message
+        : 'datasource not accessible';
+      throw new Error(reason);
+    }
+    datasourcesUi.addDatasource(datasource);
+    // analyzeDatasource() asks the datasource for column metadata, which only
+    // makes sense for relation-shaped datasources (single FILE/TABLE/VIEW).
+    // DUCKDB/SQLITE datasources are *databases* — they expose multiple tables
+    // and have no single relation. The DataSourcesUi tree handles their
+    // table-expansion lazily; we just register the database here. The user
+    // (or a follow-up auto-select feature) clicks a child table to query.
+    const t = datasource.getType();
+    if (t !== DuckDbDataSource.types.DUCKDB && t !== DuckDbDataSource.types.SQLITE) {
+      await analyzeDatasource(datasource);
+    }
+    else {
+      // Close the upload dialog (analyzeDatasource normally does this) so the
+      // user lands on the populated Datasources tree, not the upload prompt.
+      try { uploadUi.getDialog().close(); } catch (_) {}
+      TabUi.setSelectedTab('#sidebar', '#datasourcesTab');
+    }
+  }
+  catch (error) {
+    if (datasource) {
+      try { datasource.destroy(); } catch (_) {}
+    }
+    showErrorDialog({
+      title: `Failed to auto-load DuckDB from ?duckdb=${url}`,
+      description: error && error.message ? error.message : String(error)
+    });
+  }
+}
+
 async function analyzeDatasource(datasource){
   try {
     TabUi.setSelectedTab('#sidebar', '#attributesTab');
@@ -133,6 +194,8 @@ function initApplication(){
   if (currentRoute){
     pageStateManager.setPageState(currentRoute);
   }
+
+  initUrlAutoLoad();
 
   bufferEvents(queryModel, 'change', (event, count) => {
     if (count !== undefined) {

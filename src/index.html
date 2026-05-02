@@ -2500,7 +2500,32 @@
     </script>
 
     <script>
-      if ('serviceWorker' in navigator) {
+      // Skip the PWA service worker when the page is opened in
+      // tooling-driven mode (?duckdb=…). Cache-first interception of a
+      // dev launcher's responses produces stale-asset / 503 confusion;
+      // and a tool that pre-stages a project file does not need PWA
+      // install or offline behavior. Unregister any existing SW so a
+      // previous normal-mode visit doesn't keep intercepting requests.
+      const __hueyHasDuckdbParam = new URLSearchParams(location.search).has('duckdb');
+      if (__hueyHasDuckdbParam && 'serviceWorker' in navigator) {
+        // If a SW is still controlling this navigation, its cached responses
+        // (potentially from an older Huey deploy that shipped fewer assets)
+        // will misroute static requests. Unregister + drop huey-* caches,
+        // then force one clean reload. A session marker prevents looping.
+        const reloaded = sessionStorage.getItem('hueyDevReloaded');
+        navigator.serviceWorker.getRegistrations()
+          .then(regs => Promise.all(regs.map(r => r.unregister())))
+          .then(() => caches && caches.keys && caches.keys()
+            .then(keys => Promise.all(keys.filter(k => k.startsWith('huey-')).map(k => caches.delete(k)))))
+          .then(() => {
+            if (navigator.serviceWorker.controller && !reloaded) {
+              sessionStorage.setItem('hueyDevReloaded', '1');
+              location.reload();
+            }
+          })
+          .catch(err => console.warn('[huey] SW cleanup failed:', err));
+      }
+      else if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./huey-pwa-service-worker.js', { scope: './' })
           .then(reg => console.log('[huey] SW registered:', reg.scope))
           .catch(err => console.warn('[huey] SW registration failed:', err));

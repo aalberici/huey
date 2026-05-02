@@ -346,6 +346,13 @@ class DuckDbDataSource extends EventEmitter {
           const mimeType = fileTypeInfo.mimeType;
           if (contentType === mimeType) {
             config.fileType = fileType;
+            // For DB-style datasources (DUCKDB / SQLITE), promote the
+            // datasource type so downstream code routes to ATTACH instead
+            // of file-reader settings. Mirrors createFromFile, which uses
+            // fileType.datasourceType to set config.type.
+            if (fileTypeInfo.datasourceType) {
+              config.type = fileTypeInfo.datasourceType;
+            }
             break _outer;
           }
         }
@@ -1043,7 +1050,20 @@ class DuckDbDataSource extends EventEmitter {
 
   #getFileNameParts(){
     const fileName = this.getFileName();
-    return FileUtils.getFileNameParts(fileName);
+    // For URL-backed datasources fileName is the full URL; the alias and
+    // extension must be derived from the path's basename, otherwise
+    // FileUtils.getFileNameParts would split on dots inside the host
+    // (e.g. "127.0.0.1") and yield an alias like
+    // "http://127.0.0.1:7777/project" which DuckDB rejects.
+    let basename = fileName;
+    if (typeof fileName === 'string' && /^https?:\/\//i.test(fileName)) {
+      try {
+        const parsed = new URL(fileName);
+        const last = parsed.pathname.split('/').pop();
+        if (last) basename = last;
+      } catch (_) { /* fall through to raw fileName */ }
+    }
+    return FileUtils.getFileNameParts(basename);
   }
 
   getFileExtension(){
